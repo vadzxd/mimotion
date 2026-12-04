@@ -119,7 +119,7 @@ class MiMotionRunner:
     # 登录
     def login(self):
         user_token_info = user_tokens.get(self.user)
-        if user_token_info is not None:
+        if isinstance(user_token_info, dict):
             access_token = user_token_info.get("access_token")
             login_token = user_token_info.get("login_token")
             app_token = user_token_info.get("app_token")
@@ -128,33 +128,30 @@ class MiMotionRunner:
             if self.device_id is None:
                 self.device_id = str(uuid.uuid4())
                 user_token_info["device_id"] = self.device_id
-            ok, msg = zeppHelper.check_app_token(app_token)
-            if ok:
-                self.log_str += "使用加密保存的app_token\n"
-                return app_token
-            else:
-                self.log_str += f"app_token失效 重新获取 last grant time: {user_token_info.get('app_token_time')}\n"
-                # 检查login_token是否可用
+            if self.user_id and app_token:
+                ok, _ = zeppHelper.check_app_token(app_token, self.user_id)
+                if ok:
+                    self.log_str += "使用加密保存的app_token\n"
+                    return app_token
+            if self.user_id and login_token:
                 app_token, msg = zeppHelper.grant_app_token(login_token)
-                if app_token is None:
-                    self.log_str += f"login_token 失效 重新获取 last grant time: {user_token_info.get('login_token_time')}\n"
-                    login_token, app_token, user_id, msg = zeppHelper.grant_login_tokens(access_token, self.device_id,
-                                                                                         self.is_phone)
-                    if login_token is None:
-                        self.log_str += f"access_token 已失效：{msg} last grant time:{user_token_info.get('access_token_time')}\n"
-                    else:
-                        user_token_info["login_token"] = login_token
-                        user_token_info["app_token"] = app_token
-                        user_token_info["user_id"] = user_id
-                        user_token_info["login_token_time"] = get_time()
-                        user_token_info["app_token_time"] = get_time()
-                        self.user_id = user_id
-                        return app_token
-                else:
+                if app_token:
                     self.log_str += "重新获取app_token成功\n"
                     user_token_info["app_token"] = app_token
                     user_token_info["app_token_time"] = get_time()
                     return app_token
+            if access_token:
+                login_token, app_token, user_id, msg = zeppHelper.grant_login_tokens(access_token, self.device_id,
+                                                                                     self.is_phone)
+                if login_token and app_token and user_id:
+                    user_token_info["login_token"] = login_token
+                    user_token_info["app_token"] = app_token
+                    user_token_info["user_id"] = user_id
+                    user_token_info["login_token_time"] = get_time()
+                    user_token_info["app_token_time"] = get_time()
+                    self.user_id = user_id
+                    return app_token
+                self.log_str += f"缓存授权更新失败：{msg}\n"
 
         # access_token 失效 或者没有保存加密数据
         access_token, msg = zeppHelper.login_access_token(self.user, self.password)
@@ -164,10 +161,11 @@ class MiMotionRunner:
         # print(f"device_id:{self.device_id} isPhone: {self.is_phone}")
         login_token, app_token, user_id, msg = zeppHelper.grant_login_tokens(access_token, self.device_id,
                                                                              self.is_phone)
-        if login_token is None:
+        if not (login_token and app_token and user_id):
             self.log_str += f"登录提取的 access_token 无效：{msg}"
             return None
 
+        self.user_id = user_id
         user_token_info = dict()
         user_token_info["access_token"] = access_token
         user_token_info["login_token"] = login_token
@@ -193,7 +191,7 @@ class MiMotionRunner:
 
         step = str(random.randint(min_step, max_step))
         self.log_str += f"已设置为随机步数范围({min_step}~{max_step}) 随机值:{step}\n"
-        ok, msg = zeppHelper.post_fake_brand_data(step, app_token, self.user_id)
+        ok, msg = zeppHelper.post_fake_brand_data(step, app_token, self.user_id, time_bj.date().isoformat())
         return f"修改步数（{step}）[" + msg + "]", ok
 
 
@@ -247,6 +245,7 @@ def execute():
         summary = f"\n执行账号总数{total}，成功：{success_count}，失败：{total - success_count}"
         print(summary)
         push_util.push_results(push_results, summary, push_config)
+        return 0 if success_count == total else 1
     else:
         print(f"账号数长度[{len(user_list)}]和密码数长度[{len(passwd_list)}]不匹配，跳过执行")
         exit(1)
@@ -281,6 +280,7 @@ def persist_user_tokens():
 if __name__ == "__main__":
     # 北京时间
     time_bj = get_beijing_time()
+    print(f"本轮同步日期（北京时间）：{time_bj.date().isoformat()}")
     encrypt_support = False
     user_tokens = dict()
     if os.environ.__contains__("AES_KEY") is True:
@@ -336,4 +336,4 @@ if __name__ == "__main__":
             print(f"多账号执行间隔：{sleep_seconds}")
             use_concurrent = False
         # endregion
-        execute()
+        raise SystemExit(execute())

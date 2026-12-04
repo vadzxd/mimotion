@@ -31,6 +31,7 @@ jobs:
           python-version: "3.10"
           
       - name: 开始
+        id: sync
         env:
             CONFIG: ${{ secrets.CONFIG }}
             AES_KEY: ${{ secrets.AES_KEY }}
@@ -45,9 +46,16 @@ jobs:
           python3 main.py
 
       - name: persist tokens
+        if: ${{ !cancelled() && (steps.sync.outcome == 'success' || steps.sync.outcome == 'failure') }}
         run: |
+          if [ ! -f encrypted_tokens.data ]; then
+            exit 0
+          fi
+          git add -- encrypted_tokens.data
+          if git diff --cached --quiet; then
+            exit 0
+          fi
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
-          git add .
           git commit -m "persist tokens trigger by ${{ github.event_name }}"
           git push origin master
