@@ -281,6 +281,9 @@ if __name__ == "__main__":
     # 北京时间
     time_bj = get_beijing_time()
     print(f"本轮同步日期（北京时间）：{time_bj.date().isoformat()}")
+    if os.environ.get("RUN_SCHEDULE") == "55 14 * * *" and (time_bj.hour, time_bj.minute) < (22, 55):
+        print(f"北京时间 {time_bj:%H:%M} 在 22:55–23:59 收尾窗口之外，跳过本轮同步")
+        raise SystemExit(0)
     encrypt_support = False
     user_tokens = dict()
     if os.environ.__contains__("AES_KEY") is True:
