@@ -3,6 +3,9 @@ name: 提取配置信息
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -11,7 +14,7 @@ jobs:
       - name: Checkout codes
         uses: actions/checkout@v5
         with:
-          token: ${{ secrets.PAT }} #此处PAT需要申请，教程详见：README
+          persist-credentials: false
 
       - name: 初始化Python
         uses: actions/setup-python@v6

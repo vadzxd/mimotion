@@ -17,7 +17,9 @@
 
 ## Github Actions 部署指南
 
-### 一、Fork 此仓库，然后创建token
+### 一、Fork 此仓库
+
+日常同步和保存加密登录信息使用 GitHub Actions 自动签发的 `GITHUB_TOKEN`。如果沿用 `run.yml` 中的定时计划，可以直接进入第二步。只有需要 `Random Cron` 自动改写工作流时才需要创建个人令牌。
 
 #### 创建小权限的限时token，推荐
 
@@ -50,15 +52,14 @@
 快捷跳转地址 [https://github.com/${你的github用户名}/mimotion/settings/secrets/actions](../../settings/secrets/actions)
 - 点击右侧的 `New repository secret` 即可添加Secret
 
-#### 添加名为 **PAT** 的Secret变量，值为第一步申请的token
+#### 可选的 **PAT** 变量
 
-- `PAT` 的作用是拿来更新随机执行时间以及加密token数据的，为了保证正常使用，一定要配置正确。
+- 需要自动调整排期时，将第一步申请的令牌保存为 `PAT`。如果没有设置或令牌失效，`Random Cron` 会保留上一次的定时计划。更新令牌后，下次运行会自动恢复随机排期。
 
 #### 添加名为 **AES_KEY** 的Secret变量，请自行创建一个长度为16个字符的字符串作为密钥
 
 - 注意：密钥不要用中文，长度一定要是16个字符，否则可能出错。
 - 如果你有多个账号，或者希望程序自动保存登录信息，就需要设置这个 `AES_KEY`。设置之后，程序会用这个密钥把各个账号的登录token信息加密保存起来。**请一定保管好你的密钥，不要泄露。**
-- 同时，请确保你已经正确配置了 PAT 密钥，否则程序无法自动保存和提交信息到仓库。
 - 第一次配置 `AES_KEY` 后，运行时可能会看到提示：“密钥不正确或者加密内容损坏 放弃token”，**这是正常现象**。因为原来加密文件用的是我的密钥，和你设置的不同，所以会提示不匹配。你直接忽略它，等程序运行完后，就会用你的新密钥生成一份新的加密文件，下次运行就正常了。
 - 配置 `AES_KEY` 后，每个人的仓库里面到会保存一份 `encrypted_tokens.data`。每次更新代码时，这个文件会被覆盖。**为了避免丢失你保存的信息，请在更新代码前备份这个文件**，等代码更新完，再把它放回仓库并提交，最后重新运行workflow。
 
@@ -123,7 +124,7 @@
 
 #### 两种方式自定义启动时间
 
-##### 1、添加名为 `CRON_HOURS` 的Variables变量 `Settings-->Secrets and variables-->Actions-->New repository variables` 注意不是Secret
+##### 1、配置有效的 `PAT` 后，添加名为 `CRON_HOURS` 的Variables变量 `Settings-->Secrets and variables-->Actions-->New repository variables` 注意不是Secret
 
 -
 快捷跳转地址 [https://github.com/${你的github用户名}/mimotion/settings/variables/actions](../../settings/variables/actions)
@@ -186,7 +187,7 @@
 
 ## 注意事项
 
-1. 默认每天运行6+次，由run.yml中的cron控制，分钟为随机值，执行后自动更新分钟值，随机后可能当前整点二次执行，例如：8:
+1. 默认每天运行6+次，由run.yml中的cron控制。启用随机排期后，普通任务的分钟值会自动更新，可能在同一小时内二次执行，例如：8:
    05分执行后，分钟值随机为50，则会在8:50再次执行。
 
 - 如果配置了 `CRON_HOURS` Variable变量，则脚本将自动判断，例如8:05分执行后，将从小时中剔除8，即8:00-8:59都不会再重复执行，避免随机的步数混乱。
